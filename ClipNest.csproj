@@ -23,10 +23,13 @@
     <Reference Include="System" /><Reference Include="System.Core" /><Reference Include="System.Xaml" />
     <Reference Include="System.Windows.Forms" /><Reference Include="System.Drawing" />
     <Reference Include="WindowsBase" /><Reference Include="PresentationCore" /><Reference Include="PresentationFramework" />
+    <Reference Include="System.Runtime.Serialization" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\App.cs" /><Compile Include="src\HistoryStore.cs" />
     <Compile Include="src\ClipboardBridge.cs" /><Compile Include="src\MainWindow.cs" />
+    <Compile Include="src\SnippetStore.cs" /><Compile Include="src\SnippetLibraryView.cs" />
+    <EmbeddedResource Include="src\SnippetLibrary.xaml"><LogicalName>ClipNest.SnippetLibrary.xaml</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="src\MainWindow.xaml"><LogicalName>ClipNest.MainWindow.xaml</LogicalName></EmbeddedResource>
     <None Include="src\app.manifest" /><None Include="README.md" />
   </ItemGroup>

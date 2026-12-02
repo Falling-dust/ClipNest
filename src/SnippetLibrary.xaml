@@ -1,0 +1,24 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="38" /><RowDefinition Height="*" /><RowDefinition Height="218" /></Grid.RowDefinitions>
+  <Border x:Name="LibraryErrorPanel" Visibility="Collapsed" Background="#FFF1DC" CornerRadius="7" Margin="0,0,0,5" Padding="8"><TextBlock x:Name="LibraryErrorText" TextWrapping="Wrap" FontSize="11" Foreground="#825B22" /></Border>
+  <DockPanel Grid.Row="1" Margin="0,0,0,6"><Button x:Name="NewSnippetButton" DockPanel.Dock="Right" Content="+ New snippet" Padding="10,4" Background="#DCECE6" Foreground="#146652" /><TextBlock x:Name="LibrarySummary" Text="Saved locally · available next time" FontSize="10.5" Foreground="#71838D" VerticalAlignment="Center" /></DockPanel>
+  <Grid Grid.Row="2" Margin="0,0,0,9">
+    <ListBox x:Name="SnippetList" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Saved snippets">
+      <ListBox.ItemTemplate><DataTemplate>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Preview}" Foreground="#71838D" FontSize="11" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34" Margin="0,5,10,0" /></StackPanel>
+          <Button Grid.Column="1" Content="Copy" Tag="QuickCopy" Padding="9,5" VerticalAlignment="Center" Background="#E4F1EC" Foreground="#137665" ToolTip="Copy this snippet" AutomationProperties.Name="Copy saved snippet" />
+        </Grid>
+      </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="SnippetEmptyText" Text="Keep the text you use often.&#x0a;Choose New snippet or save a text clip from history." FontSize="12" Foreground="#71838D" TextAlignment="Center" TextWrapping="Wrap" LineHeight="20" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12" IsHitTestVisible="False" />
+  </Grid>
+  <Border Grid.Row="3" Background="White" BorderBrush="#DCE3E8" BorderThickness="1" CornerRadius="9" Padding="13,8,13,10">
+    <Grid><Grid.RowDefinitions><RowDefinition Height="25" /><RowDefinition Height="29" /><RowDefinition Height="*" /><RowDefinition Height="36" /></Grid.RowDefinitions>
+      <DockPanel><Button x:Name="DeleteSnippetButton" DockPanel.Dock="Right" Content="Delete" Padding="8,3" IsEnabled="False" /><TextBlock Text="SNIPPET EDITOR" Foreground="#71858E" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel>
+      <TextBox x:Name="SnippetTitleBox" Grid.Row="1" BorderBrush="#DEE6E9" BorderThickness="0,0,0,1" Background="Transparent" FontSize="13" FontWeight="SemiBold" Padding="0,3,0,5" MaxLength="120" ToolTip="Give the snippet a short, recognizable title" AutomationProperties.Name="Snippet title" />
+      <TextBox x:Name="SnippetContentBox" Grid.Row="2" FontFamily="Segoe UI" FontSize="13" Foreground="#263E48" BorderThickness="0" Padding="0,6,4,4" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="100000" AutomationProperties.Name="Snippet text" />
+      <DockPanel Grid.Row="3"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="SaveSnippetButton" Content="Save" Padding="12,6" Margin="0,0,5,0" /><Button x:Name="CopySnippetButton" Content="Copy snippet" Style="{DynamicResource PrimaryButton}" Padding="12,6" IsEnabled="False" /></StackPanel><TextBlock x:Name="SnippetEditorState" Text="Add a title and some text" Foreground="#71838D" FontSize="10" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,5,0" /></DockPanel>
+    </Grid>
+  </Border>
+</Grid>

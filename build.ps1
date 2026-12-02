@@ -33,6 +33,8 @@ $compilerArguments = @(
     "/out:$applicationPath", "/win32icon:$iconPath",
     ('/win32manifest:' + (Join-Path $projectRoot 'src\app.manifest')),
     ('/resource:' + (Join-Path $projectRoot 'src\MainWindow.xaml') + ',ClipNest.MainWindow.xaml'),
+    ('/resource:' + (Join-Path $projectRoot 'src\SnippetLibrary.xaml') + ',ClipNest.SnippetLibrary.xaml'),
+    '/r:System.Runtime.Serialization.dll',
     '/r:System.dll', '/r:System.Core.dll', '/r:System.Xaml.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
     ('/r:' + (Join-Path $framework 'WPF\WindowsBase.dll')),
     ('/r:' + (Join-Path $framework 'WPF\PresentationCore.dll')),
@@ -48,4 +50,9 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw "History test compilation failed ($LASTEXITCODE)." }
     & $testPath
     if ($LASTEXITCODE -ne 0) { throw "History tests failed ($LASTEXITCODE)." }
+    $snippetTestPath = Join-Path $artifactDirectory 'SnippetStoreTests.exe'
+    & $compiler '/nologo' '/target:exe' '/optimize+' '/warn:4' '/codepage:65001' '/r:System.Runtime.Serialization.dll' "/out:$snippetTestPath" (Join-Path $projectRoot 'src\SnippetStore.cs') (Join-Path $projectRoot 'src\HistoryStore.cs') (Join-Path $projectRoot 'tests\SnippetStoreTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw "Snippet test compilation failed ($LASTEXITCODE)." }
+    & $snippetTestPath $artifactDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Snippet storage tests failed ($LASTEXITCODE)." }
 }

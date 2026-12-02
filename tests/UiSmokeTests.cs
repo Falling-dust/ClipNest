@@ -196,18 +196,97 @@ internal static class UiSmokeTests
                 window.Width = window.MinWidth;
                 window.Height = window.MinHeight;
                 Pump();
-                foreach (string name in new[] { "HideButton", "SearchBox", "ClipList", "CopyButton", "ClearButton", "Editor", "TransparencySlider", "ResetTransparencyButton" })
+                foreach (string name in new[] { "HideButton", "SearchBox", "ClipList", "CopyButton", "ClearButton", "Editor", "TransparencySlider", "ResetTransparencyButton", "SnippetsButton", "SaveToLibraryButton" })
                     AssertWithin(Find<FrameworkElement>(name), name);
                 Assert(list.ActualHeight >= 70, "History list collapsed at minimum size");
             });
 
+            Test("snippet library opens separately from temporary history", delegate
+            {
+                Click("SnippetsButton");
+                Assert(Find<TextBlock>("ViewTitle").Text == "Snippet library", "Library heading missing");
+                Assert(Library<ListBox>("SnippetList").Items.Count == 2, "Demo snippets not loaded");
+                Assert(Find<Grid>("HistoryListPanel").Visibility == Visibility.Collapsed && Find<Button>("ClearButton").Visibility == Visibility.Collapsed, "History actions leaked into library");
+                Assert(list.Items.Count == 4, "Library switch changed history");
+                window.Width = 490; window.Height = 820; Pump();
+                Capture(Path.Combine(Path.GetDirectoryName(screenshot), "ClipNest-snippets.png"));
+                window.Width = window.MinWidth; window.Height = window.MinHeight; Pump();
+            });
+
+            Test("snippet create, edit and validation use explicit Save", delegate
+            {
+                LibraryClick("NewSnippetButton");
+                Library<TextBox>("SnippetTitleBox").Text = "Reusable greeting";
+                Library<TextBox>("SnippetContentBox").Text = "Hello 你好 👋\nSecond line";
+                Assert(Library<ListBox>("SnippetList").Items.Count == 2, "Draft was saved before Save");
+                LibraryClick("SaveSnippetButton");
+                ListBox snippets = Library<ListBox>("SnippetList");
+                Guid id = ((Snippet)snippets.SelectedItem).Id;
+                Assert(snippets.Items.Count == 3 && ((Snippet)snippets.SelectedItem).Content.Contains("你好"), "New snippet did not save");
+                Library<TextBox>("SnippetTitleBox").Text = " ";
+                LibraryClick("SaveSnippetButton");
+                Assert(((Snippet)snippets.SelectedItem).Title == "Reusable greeting", "Invalid title overwrote saved snippet");
+                Library<TextBox>("SnippetTitleBox").Text = "Edited greeting";
+                LibraryClick("SaveSnippetButton");
+                Assert(((Snippet)snippets.SelectedItem).Id == id && snippets.Items.Count == 3, "Edit created a duplicate");
+            });
+
+            Test("snippet search matches titles and full content without deleting entries", delegate
+            {
+                search.Text = "Edited greeting"; Pump();
+                Assert(Library<ListBox>("SnippetList").Items.Count == 1, "Title search failed");
+                search.Text = "second line"; Pump();
+                Assert(Library<ListBox>("SnippetList").Items.Count == 1, "Full-text search failed");
+                search.Text = "no-snippet-has-this"; Pump();
+                Assert(Library<ListBox>("SnippetList").Items.Count == 0, "Empty snippet search failed");
+                search.Clear(); Pump();
+                Assert(Library<ListBox>("SnippetList").Items.Count == 3, "Search lost snippets");
+            });
+
+            Test("snippet quick-copy button uses demo clipboard protection", delegate
+            {
+                ListBox snippets = Library<ListBox>("SnippetList");
+                snippets.ScrollIntoView(snippets.Items[0]); Pump();
+                ListBoxItem item = (ListBoxItem)snippets.ItemContainerGenerator.ContainerFromIndex(0);
+                Button quickCopy = VisualChild<Button>(item);
+                Assert(quickCopy != null && (string)quickCopy.Tag == "QuickCopy", "Quick-copy button missing");
+                quickCopy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+                Assert(Find<TextBlock>("StatusText").Text.Contains("untouched"), "Quick copy did not reach the guarded clipboard action");
+                Assert(snippets.Items.Count == 3, "Copy changed library entries");
+            });
+
+            Test("save from history deduplicates and incoming clips preserve a snippet draft", delegate
+            {
+                Click("AllFilter");
+                string clip = Selected().Text;
+                Click("SaveToLibraryButton");
+                Assert(Library<ListBox>("SnippetList").Items.Count == 4 && Library<TextBox>("SnippetContentBox").Text == clip, "History text was not saved as a snippet");
+                Click("AllFilter"); Click("SaveToLibraryButton");
+                Assert(Library<ListBox>("SnippetList").Items.Count == 4, "Repeated save duplicated the snippet");
+                Library<TextBox>("SnippetContentBox").AppendText("\nDraft survives capture");
+                string draft = Library<TextBox>("SnippetContentBox").Text;
+                typeof(MainWindow).GetMethod("OnCaptured", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { ClipEntry.FromText("Incoming while snippets are open") });
+                Pump();
+                Assert(Library<TextBox>("SnippetContentBox").Text == draft && Find<TextBlock>("CountText").Text == "4 / 500", "Capture disturbed snippet editing");
+                LibraryClick("SaveSnippetButton");
+            });
+
+            Test("snippet controls fit minimum window size", delegate
+            {
+                foreach (string name in new[] { "NewSnippetButton", "SnippetList", "SnippetTitleBox", "SnippetContentBox", "SaveSnippetButton", "CopySnippetButton" })
+                    AssertWithin(Library<FrameworkElement>(name), name);
+                window.Width = 490; window.Height = 820; Pump();
+                Click("AllFilter");
+            });
+
             Test("close control hides the window and it can reopen", delegate
             {
+                int before = list.Items.Count;
                 Click("HideButton");
                 Assert(!window.IsVisible, "Close control did not hide window");
                 window.Show();
                 Pump();
-                Assert(window.IsVisible && list.Items.Count == 4, "Hidden window could not reopen with history");
+                Assert(window.IsVisible && list.Items.Count == before, "Hidden window could not reopen with history");
             });
 
             Test("exit clears visible history and image references", delegate
@@ -221,7 +300,7 @@ internal static class UiSmokeTests
 
             Test("production startup registers native listener and creates tray without importing clipboard", delegate
             {
-                window = new MainWindow(false);
+                window = new MainWindow(false, null);
                 window.Show();
                 ClipboardBridge bridge = (ClipboardBridge)typeof(MainWindow).GetField("bridge", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
                 // Pause before pumping any clipboard events; never read or change clipboard content.
@@ -263,6 +342,33 @@ internal static class UiSmokeTests
         ClipRow row = list.SelectedItem as ClipRow;
         if (row == null) throw new Exception("No selected clip");
         return row.Entry;
+    }
+
+    private static T Library<T>(string name) where T : FrameworkElement
+    {
+        SnippetLibraryView view = (SnippetLibraryView)Find<ContentControl>("SnippetHost").Content;
+        T control = ((FrameworkElement)view.Content).FindName(name) as T;
+        if (control == null) throw new Exception("Snippet control missing: " + name);
+        return control;
+    }
+
+    private static void LibraryClick(string name)
+    {
+        Button button = Library<Button>(name);
+        Assert(button.IsEnabled, name + " was disabled");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump();
+    }
+
+    private static T VisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        if (parent == null) return null;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+            T found = child as T ?? VisualChild<T>(child);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static void Click(string name)

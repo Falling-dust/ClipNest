@@ -47,6 +47,10 @@ namespace ClipNest
         private readonly TextBox editor;
         private readonly Image image;
         private readonly DispatcherTimer statusTimer;
+        private readonly SnippetLibraryView snippets;
+        private bool snippetMode;
+        private string historySearch = "";
+        private string snippetSearch = "";
         private ClipboardBridge bridge;
         private Forms.NotifyIcon tray;
         private Forms.ToolStripMenuItem trayPause;
@@ -61,7 +65,9 @@ namespace ClipNest
         private bool initialized;
         private bool draftRejected;
 
-        public MainWindow(bool demoMode)
+        public MainWindow(bool demoMode) : this(demoMode, demoMode ? null : SnippetStore.DefaultPath) { }
+
+        public MainWindow(bool demoMode, string snippetFilePath)
         {
             demo = demoMode;
             Title = demo ? "ClipNest — Preview" : "ClipNest";
@@ -88,6 +94,16 @@ namespace ClipNest
             image = Find<Image>("ImagePreview");
             statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
             statusTimer.Tick += delegate { statusTimer.Stop(); ShowDefaultStatus(); };
+            SnippetStore library = new SnippetStore(snippetFilePath);
+            if (demo && snippetFilePath == null)
+            {
+                Snippet sample; string error;
+                library.TrySave(null, "Meeting follow-up", "Thanks for your time today.\n\nHere are the next steps we agreed on:\n1. \n2. \n\nPlease let me know if I missed anything.", out sample, out error);
+                library.TrySave(null, "Quick reply", "Thanks for reaching out! I'll take a look and get back to you shortly.", out sample, out error);
+            }
+            snippets = new SnippetLibraryView(library, CopySnippetText, SetStatus);
+            snippets.Changed += delegate { if (snippetMode) UpdateLibraryHeading(); };
+            Find<ContentControl>("SnippetHost").Content = snippets;
 
             Find<Border>("DragArea").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -107,18 +123,21 @@ namespace ClipNest
             Click("DeleteButton", delegate { DeleteSelected(); });
             Click("ClearButton", delegate { ClearHistory(); });
             Click("MenuButton", delegate { OpenMenu(); });
+            Click("SnippetsButton", delegate { SwitchLibrary(true); });
+            Click("SaveToLibraryButton", SaveHistoryToLibrary);
             Find<Slider>("TransparencySlider").ValueChanged += delegate { UpdateTransparency(); };
             Click("ResetTransparencyButton", delegate { Find<Slider>("TransparencySlider").Value = 0; });
             foreach (string name in new[] { "AllFilter", "TextFilter", "ImageFilter", "FilesFilter" })
             {
                 Button button = Find<Button>(name);
                 button.Click += delegate(object sender, RoutedEventArgs e)
-                { filter = (string)((Button)sender).Tag; RefreshList(selected == null ? (Guid?)null : selected.Id); UpdateFilters(); };
+                { if (!SwitchLibrary(false)) return; filter = (string)((Button)sender).Tag; RefreshList(selected == null ? (Guid?)null : selected.Id); UpdateFilters(); };
             }
             search.TextChanged += delegate
             {
                 Find<TextBlock>("SearchHint").Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                RefreshList(selected == null ? (Guid?)null : selected.Id);
+                if (snippetMode) snippets.SetQuery(search.Text);
+                else RefreshList(selected == null ? (Guid?)null : selected.Id);
             };
             list.SelectionChanged += delegate { if (!refreshing) SelectEntry(list.SelectedItem as ClipRow); };
             list.MouseDoubleClick += delegate(object sender, MouseButtonEventArgs e)
@@ -188,6 +207,7 @@ namespace ClipNest
         {
             Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Show / hide ClipNest", null, delegate { ToggleWindow(); });
+            menu.Items.Add("Snippet library", null, delegate { ShowWindow(); SwitchLibrary(true); });
             trayPause = new Forms.ToolStripMenuItem("Pause capture");
             trayPause.Click += delegate { SetPaused(!paused); };
             menu.Items.Add(trayPause);
@@ -241,7 +261,7 @@ namespace ClipNest
             list.SelectedItem = selection;
             refreshing = false;
             SelectEntry(selection);
-            Find<TextBlock>("CountText").Text = store.Entries.Count + " / 20";
+            if (!snippetMode) Find<TextBlock>("CountText").Text = store.Entries.Count + " / 20";
             Find<StackPanel>("EmptyPanel").Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             bool filtered = store.Entries.Count > 0;
             Find<TextBlock>("EmptyTitle").Text = filtered ? "No clips match" : "Ready for your next idea";
@@ -256,6 +276,7 @@ namespace ClipNest
             selected = next;
             Find<Button>("PinButton").IsEnabled = selected != null;
             Find<Button>("DeleteButton").IsEnabled = selected != null;
+            Find<Button>("SaveToLibraryButton").IsEnabled = snippets.CanEdit && selected != null && selected.Kind == ClipKind.Text && !String.IsNullOrWhiteSpace(selected.Text);
             Find<Button>("CopyButton").IsEnabled = selected != null && !(selected.Kind == ClipKind.Text && selected.Text.Length == 0);
             Find<Button>("PinButton").Content = selected != null && selected.IsPinned ? "Unpin" : "Pin";
             if (unchanged) return;
@@ -308,6 +329,55 @@ namespace ClipNest
                 if (row != null) row.Update(saved);
             }
             Find<Button>("CopyButton").IsEnabled = editor.Text.Length > 0;
+            Find<Button>("SaveToLibraryButton").IsEnabled = snippets.CanEdit && !String.IsNullOrWhiteSpace(editor.Text);
+        }
+
+        private bool SwitchLibrary(bool showLibrary)
+        {
+            if (showLibrary == snippetMode) return true;
+            if (!showLibrary && !snippets.ConfirmLeave()) return false;
+            if (showLibrary) historySearch = search.Text; else snippetSearch = search.Text;
+            snippetMode = showLibrary;
+            Find<Grid>("HistoryListPanel").Visibility = showLibrary ? Visibility.Collapsed : Visibility.Visible;
+            Find<Border>("HistoryEditorPanel").Visibility = showLibrary ? Visibility.Collapsed : Visibility.Visible;
+            Find<ContentControl>("SnippetHost").Visibility = showLibrary ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("ClearButton").Visibility = showLibrary ? Visibility.Collapsed : Visibility.Visible;
+            search.Text = showLibrary ? snippetSearch : historySearch;
+            Find<TextBlock>("SearchHint").Text = showLibrary ? "Search titles and snippet text" : "Search your clips";
+            System.Windows.Automation.AutomationProperties.SetName(search, showLibrary ? "Search saved snippets" : "Search clipboard history");
+            if (showLibrary) { snippets.SetQuery(search.Text); UpdateLibraryHeading(); }
+            else
+            {
+                Find<TextBlock>("ViewTitle").Text = "Clipboard history";
+                Find<TextBlock>("ViewSubtitle").Text = "Text, images and files. Just for this session.";
+                RefreshList(selected == null ? (Guid?)null : selected.Id);
+            }
+            UpdateFilters();
+            return true;
+        }
+
+        private void UpdateLibraryHeading()
+        {
+            Find<TextBlock>("ViewTitle").Text = "Snippet library";
+            Find<TextBlock>("ViewSubtitle").Text = demo ? "Sample snippets. Preview mode does not save files." : "Frequently used text, saved on this device.";
+            Find<TextBlock>("CountText").Text = snippets.Count + " / " + SnippetStore.Capacity;
+        }
+
+        private void SaveHistoryToLibrary()
+        {
+            if (selected == null || selected.Kind != ClipKind.Text || String.IsNullOrWhiteSpace(editor.Text)) return;
+            if (snippets.AddFromHistory(editor.Text))
+            {
+                snippetSearch = "";
+                SwitchLibrary(true);
+                search.Clear();
+            }
+        }
+
+        private void CopySnippetText(string text)
+        {
+            if (demo) { SetStatus("Preview mode — clipboard is untouched."); return; }
+            bridge.Copy(ClipEntry.FromText(text), delegate(bool ok) { if (ok) SetStatus("Snippet copied. Paste with Ctrl+V."); });
         }
 
         private void CopySelected(bool pathsOnly)
@@ -378,11 +448,14 @@ namespace ClipNest
         {
             foreach (string name in new[] { "AllFilter", "TextFilter", "ImageFilter", "FilesFilter" })
             {
-                Button button = Find<Button>(name); bool active = (string)button.Tag == filter;
+                Button button = Find<Button>(name); bool active = !snippetMode && (string)button.Tag == filter;
                 button.Background = Brush(active ? "#DCECE6" : "#F5F7FA");
                 button.Foreground = Brush(active ? "#146652" : "#74858F");
                 button.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             }
+            Find<Button>("SnippetsButton").Background = Brush(snippetMode ? "#DCECE6" : "#F5F7FA");
+            Find<Button>("SnippetsButton").Foreground = Brush(snippetMode ? "#146652" : "#74858F");
+            Find<Button>("SnippetsButton").FontWeight = snippetMode ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
         private void SetStatus(string message)
@@ -406,6 +479,7 @@ namespace ClipNest
         {
             ContextMenu menu = new ContextMenu();
             menu.Items.Add(MenuAction("Copy clip", delegate { CopySelected(false); }));
+            if (selected != null && selected.Kind == ClipKind.Text) menu.Items.Add(MenuAction("Save as snippet", SaveHistoryToLibrary));
             if (selected != null && selected.Kind == ClipKind.Files) menu.Items.Add(MenuAction("Copy file paths as text", delegate { CopySelected(true); }));
             menu.Items.Add(MenuAction(selected != null && selected.IsPinned ? "Unpin" : "Pin for this session", PinSelected));
             menu.Items.Add(MenuAction("Delete clip", DeleteSelected));
@@ -415,6 +489,7 @@ namespace ClipNest
         private void OpenMenu()
         {
             ContextMenu menu = new ContextMenu();
+            menu.Items.Add(MenuAction("Snippet library", delegate { SwitchLibrary(true); }));
             menu.Items.Add(MenuAction(paused ? "Resume capture" : "Pause capture", delegate { SetPaused(!paused); }));
             menu.Items.Add(MenuAction("Clear history…", ClearHistory));
             menu.Items.Add(MenuAction("Clear Windows clipboard…", delegate
@@ -427,7 +502,7 @@ namespace ClipNest
             menu.Items.Add(MenuAction("Help & shortcuts", delegate
             {
                 string shortcut = bridge != null && bridge.HotkeyRegistered ? bridge.HotkeyText : "Tray icon";
-                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it. Copy clip puts it back on the Windows clipboard; use Ctrl+V in your destination app.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip\nCtrl+Shift+P    Pin / unpin selected clip\nEsc    Hide to tray\n\nThe Transparency slider fades the whole window from 0% (solid) to 70% transparent. Reset restores a solid window; the tray menu also has Reset transparency. Your choice lasts until you exit.\n\nText edits save automatically. Pins prevent eviction but still count toward the 20-clip limit. Files are references to their original locations.\n\nThe close button hides the window and capture continues. Choose Exit to clear this session. The current Windows clipboard is not cleared on exit.\n\nHistory stays in memory: no files, sync or network. Sensitive text can still be captured; use Pause when needed. Rich text is stored as plain text.\n\nClipNest 1.1", "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it, then copy it back and paste with Ctrl+V.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip or snippet\nCtrl+Shift+S    Open snippet library\nCtrl+S    Save the snippet being edited\nCtrl+Shift+P    Pin / unpin a history clip\nEsc    Hide to tray\n\nSnippets are text you explicitly save for reuse. Choose New snippet or Save as snippet on a text clip. Snippet edits use Save; unsaved changes are checked when switching entries or exiting. Each snippet's Copy button copies it immediately.\n\nSaved snippets remain on this device in %LOCALAPPDATA%\\ClipNest\\snippets.json as plain text. Clipboard history stays in memory and clears on exit. Clearing history does not delete snippets.\n\nThe Transparency slider fades the window from 0% (solid) to 70% transparent. Reset restores a solid window. Closing hides to the tray and capture continues. Exit ends temporary history; the current Windows clipboard and saved snippets remain.\n\nClipNest 1.2", "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add(MenuAction("Exit and forget history", ExitApp));
             menu.PlacementTarget = Find<Button>("MenuButton"); menu.IsOpen = true;
@@ -438,12 +513,14 @@ namespace ClipNest
             ModifierKeys modifiers = Keyboard.Modifiers;
             if (e.Key == Key.Escape) { Hide(); e.Handled = true; }
             else if (modifiers == ModifierKeys.Control && e.Key == Key.F) { search.Focus(); search.SelectAll(); e.Handled = true; }
-            else if (modifiers == ModifierKeys.Control && e.Key == Key.Enter) { CopySelected(false); e.Handled = true; }
-            else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.P) { PinSelected(); e.Handled = true; }
+            else if (modifiers == ModifierKeys.Control && e.Key == Key.Enter) { if (snippetMode) snippets.CopyCurrent(); else CopySelected(false); e.Handled = true; }
+            else if (modifiers == ModifierKeys.Control && e.Key == Key.S && snippetMode) { snippets.SaveCurrent(); e.Handled = true; }
+            else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S) { SwitchLibrary(true); e.Handled = true; }
+            else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.P && !snippetMode) { PinSelected(); e.Handled = true; }
             else if (modifiers == ModifierKeys.None && e.Key == Key.Delete && list.IsKeyboardFocusWithin) { DeleteSelected(); e.Handled = true; }
         }
 
-        public void ExitApp() { exiting = true; Close(); }
+        public void ExitApp() { if (!snippets.ConfirmLeave()) return; exiting = true; Close(); }
 
         private void Cleanup()
         {

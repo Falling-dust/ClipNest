@@ -53,8 +53,8 @@
       </Grid>
     </Border>
     <Grid Grid.Row="1" Margin="20,15,20,8"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-      <DockPanel><Border DockPanel.Dock="Right" CornerRadius="6" Background="#E5ECEF" Padding="8,4" VerticalAlignment="Center"><TextBlock x:Name="CountText" Text="0 / 20" FontSize="11" FontWeight="SemiBold" /></Border><TextBlock Text="Clipboard history" FontSize="23" FontWeight="SemiBold" /></DockPanel>
-      <TextBlock Grid.Row="1" Text="Text, images and files. Just for this session." FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,7,0,0" />
+      <DockPanel><Border DockPanel.Dock="Right" CornerRadius="6" Background="#E5ECEF" Padding="8,4" VerticalAlignment="Center"><TextBlock x:Name="CountText" Text="0 / 20" FontSize="11" FontWeight="SemiBold" /></Border><TextBlock x:Name="ViewTitle" Text="Clipboard history" FontSize="23" FontWeight="SemiBold" /></DockPanel>
+      <TextBlock x:Name="ViewSubtitle" Grid.Row="1" Text="Text, images and files. Just for this session." FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,7,0,0" />
     </Grid>
     <Border Grid.Row="2" Background="White" BorderBrush="#DCE3E8" BorderThickness="1" CornerRadius="8" Margin="20,3,20,0">
       <Grid Margin="12,0"><Grid.ColumnDefinitions><ColumnDefinition Width="25" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -66,8 +66,9 @@
     </Border>
     <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="20,8,20,7">
       <Button x:Name="AllFilter" Content="All clips" Tag="All" Padding="11,5" Margin="0,0,4,0" /><Button x:Name="TextFilter" Content="Text" Tag="Text" Padding="11,5" Margin="0,0,4,0" /><Button x:Name="ImageFilter" Content="Images" Tag="Image" Padding="11,5" Margin="0,0,4,0" /><Button x:Name="FilesFilter" Content="Files" Tag="Files" Padding="11,5" />
+      <Button x:Name="SnippetsButton" Content="Snippets" Padding="11,5" Margin="6,0,0,0" ToolTip="Open your saved snippet library (Ctrl+Shift+S)" />
     </StackPanel>
-    <Grid Grid.Row="4" Margin="20,0,20,9">
+    <Grid x:Name="HistoryListPanel" Grid.Row="4" Margin="20,0,20,9">
       <ListBox x:Name="ClipList" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource ClipTemplate}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingStackPanel.IsVirtualizing="True" AutomationProperties.Name="Clipboard history entries" />
       <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
         <Border Width="52" Height="52" Background="#E1EDE8" CornerRadius="15" HorizontalAlignment="Center"><TextBlock Text="&#xE77F;" FontFamily="Segoe MDL2 Assets" FontSize="23" Foreground="#3E8A76" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
@@ -75,9 +76,9 @@
         <TextBlock x:Name="EmptyMessage" Text="Copy text, an image or files in any app.&#x0a;Your latest 20 clips will appear here." TextAlignment="Center" Foreground="#71838D" FontSize="12" LineHeight="19" />
       </StackPanel>
     </Grid>
-    <Border Grid.Row="5" Background="White" BorderBrush="#DCE3E8" BorderThickness="1" CornerRadius="9" Margin="20,0,20,0" Padding="13,9,13,10">
+    <Border x:Name="HistoryEditorPanel" Grid.Row="5" Background="White" BorderBrush="#DCE3E8" BorderThickness="1" CornerRadius="9" Margin="20,0,20,0" Padding="13,9,13,10">
       <Grid><Grid.RowDefinitions><RowDefinition Height="29" /><RowDefinition Height="*" /><RowDefinition Height="38" /></Grid.RowDefinitions>
-        <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="PinButton" Content="Pin" Padding="8,3" ToolTip="Protect this clip from automatic eviction. Pins still count toward 20." /><Button x:Name="DeleteButton" Content="Delete" Padding="8,3" /></StackPanel><TextBlock x:Name="EditorTitle" Text="PREVIEW &amp; EDIT" FontSize="10" FontWeight="SemiBold" Foreground="#71858E" VerticalAlignment="Center" /></DockPanel>
+        <DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="SaveToLibraryButton" Content="Save as snippet" Padding="8,3" ToolTip="Save this text in your permanent snippet library" /><Button x:Name="PinButton" Content="Pin" Padding="8,3" ToolTip="Protect this clip from automatic eviction. Pins still count toward 20." /><Button x:Name="DeleteButton" Content="Delete" Padding="8,3" /></StackPanel><TextBlock x:Name="EditorTitle" Text="PREVIEW &amp; EDIT" FontSize="10" FontWeight="SemiBold" Foreground="#71858E" VerticalAlignment="Center" /></DockPanel>
         <Grid Grid.Row="1" Margin="0,6,0,9">
           <TextBox x:Name="Editor" FontFamily="Segoe UI" FontSize="13" Foreground="#263E48" BorderThickness="0" Padding="0,2,4,0" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxLength="1000000" Visibility="Collapsed" AutomationProperties.Name="Edit selected clipboard text" />
           <Image x:Name="ImagePreview" Stretch="Uniform" HorizontalAlignment="Left" Visibility="Collapsed" />
@@ -86,6 +87,7 @@
         <DockPanel Grid.Row="2" LastChildFill="True"><Button x:Name="CopyButton" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Copy clip" MinWidth="104" Padding="13,7" ToolTip="Copy the selected clip (Ctrl+Enter). Then paste into your app." /><TextBlock x:Name="EditorHint" Text="Edits stay in this session" Foreground="#83939B" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0" TextWrapping="Wrap" /></DockPanel>
       </Grid>
     </Border>
+    <ContentControl x:Name="SnippetHost" Grid.Row="4" Grid.RowSpan="2" Margin="20,0,20,0" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     <Grid Grid.Row="6" Margin="20,7,13,0" VerticalAlignment="Center">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="39" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <TextBlock Text="Transparency" FontSize="11" Foreground="#71838D" VerticalAlignment="Center" Margin="0,0,12,0" />

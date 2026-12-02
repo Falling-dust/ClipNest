@@ -1,6 +1,6 @@
 # ClipNest
 
-A portable Windows clipboard shelf: keep your last 20 clips in a floating window, edit text, and copy an earlier item whenever you need it.
+A portable Windows clipboard shelf with a temporary 20-clip history and a persistent library for frequently used text.
 
 ## Run
 
@@ -12,6 +12,22 @@ A portable Windows clipboard shelf: keep your last 20 clips in a floating window
 The application uses .NET Framework 4.8, which is included in current Windows 10/11 installations. No installer, account, or separate Python runtime is needed. You can move the executable to another folder and launch it there.
 
 To switch from an earlier running version, choose **Exit and forget history** from its tray menu, then open the new executable. Exiting ends that clipboard-history session; the current Windows clipboard remains available.
+
+## Snippet library
+
+Open **Snippets** next to the history filters, or press `Ctrl+Shift+S`.
+
+1. Choose **New snippet**, enter a short title and the text, then click **Save** (`Ctrl+S`).
+2. Click **Copy** on any snippet card to copy it immediately, or select a snippet and choose **Copy snippet** (`Ctrl+Enter`). Paste into your destination with `Ctrl+V`.
+3. Search matches both titles and the complete snippet text.
+4. To keep a text clip from history, select it and click **Save as snippet**. Saving the same text again selects the existing snippet.
+5. Edit the title or text and click **Save**. Unsaved changes are checked before switching snippets, leaving the library, or exiting. Copying an edited snippet saves the changes first.
+
+Saved snippets survive restarts and are separate from the 20-entry clipboard history. Clearing history or exiting does not delete them. **Delete** in the snippet editor removes that snippet after confirmation.
+
+The library is stored as an unencrypted local JSON file at `%LOCALAPPDATA%\ClipNest\snippets.json`. Only text you explicitly save enters this file; captured clipboard history stays in memory. To back up or move the library, exit ClipNest and copy this file. A damaged or unsupported file is left untouched, with editing disabled until it is repaired or restored and the app is restarted. Failed saves keep the previous saved library, and changes made externally are detected before the app saves again.
+
+The library supports 500 snippets, titles up to 120 characters, text up to 100,000 UTF-16 characters per snippet, and an 8 MiB total file limit. Reaching a limit rejects the new save without evicting existing snippets. Snippets currently contain plain text.
 
 ## Everyday controls
 
@@ -34,7 +50,9 @@ Editing a saved text clip does not change the system clipboard until you copy th
 | `Ctrl+Alt+V` | Show or hide ClipNest from another application |
 | `Esc` | Hide the window |
 | `Ctrl+F` | Focus search |
-| `Ctrl+Enter` | Copy the selected clip |
+| `Ctrl+Enter` | Copy the selected clip or snippet |
+| `Ctrl+Shift+S` | Open the snippet library |
+| `Ctrl+S` in the snippet library | Save the snippet being edited |
 | `Ctrl+Shift+P` | Pin or unpin the selected clip |
 | `Delete` while the history list has focus | Remove the selected clip |
 
@@ -42,7 +60,7 @@ If another application already owns `Ctrl+Alt+V`, ClipNest tries `Ctrl+Alt+H` in
 
 ## Storage and limits
 
-ClipNest does not save clipboard content to disk, send it over the network, or add itself to Windows startup. History starts empty on each launch. It also does not import the pre-existing clipboard when it starts.
+ClipNest keeps captured clipboard history in memory. It saves only explicitly created snippets to the local library file; it does not send content over the network or add itself to Windows startup. Clipboard history starts empty on each launch, and the pre-existing clipboard is not imported. Saved snippets load when the app starts.
 
 The app honors supported clipboard exclusion markers supplied by source applications. This is not universal password detection: ordinary copied text may still include secrets. Pause capture before copying material you do not want in the history, or clear the history afterward. Windows and other applications may maintain their own clipboard histories independently of ClipNest.
 
@@ -67,13 +85,13 @@ From the project folder in PowerShell:
 .\build.ps1 -Test
 ```
 
-The build script locates the installed .NET Framework C# compiler and produces `dist\ClipNest.exe`. It uses Windows framework assemblies and does not download packages. `-Test` also runs the history-model tests.
+The build script locates the installed .NET Framework C# compiler and produces `dist\ClipNest.exe`. It uses Windows framework assemblies and does not download packages. `-Test` also runs history and snippet-storage tests.
 
 If an earlier build is running, keep that session open and build to a separate folder:
 
 ```powershell
-.\build.ps1 -Test -OutputDirectory .\dist\v1.1
-.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.1\ClipNest.exe
+.\build.ps1 -Test -OutputDirectory .\dist\v1.2
+.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.2\ClipNest.exe
 ```
 
 For the window tests and optional isolated native clipboard tests:
@@ -83,7 +101,7 @@ For the window tests and optional isolated native clipboard tests:
 .\tests\run-clipboard-tests.ps1
 ```
 
-The window suite uses sample clips and checks production listener/tray startup with capture paused before processing events. It does not read or write clipboard content. The native suite requires permission to create a private Windows window station; it stops before clipboard access if isolation is unavailable. See `VALIDATION.md` for the checks completed on this machine.
+The window suite uses sample clips and in-memory snippets, then checks production listener/tray startup with capture paused before processing events. It does not read or write real clipboard content or the user's snippet file. Snippet-storage tests use temporary files under `artifacts`. The native suite requires permission to create a private Windows window station; it stops before clipboard access if isolation is unavailable. See `VALIDATION.md` for the checks completed on this machine.
 
 For a sample-data preview without reading or changing the real clipboard:
 

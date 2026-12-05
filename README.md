@@ -32,7 +32,7 @@ The library supports 500 snippets, titles up to 120 characters, text up to 100,0
 ## Everyday controls
 
 - **Search** filters the history without removing items.
-- **Pin** protects a clip from automatic eviction. Pins count toward the same 20-item limit and last only for this app session. If all 20 clips are pinned, new clips are skipped until you unpin or remove one.
+- **Pin** moves a clip to the top of the history list and protects it from automatic eviction. Pinned clips appear above unpinned clips, with most recently copied first within each group. New copies stay below the pinned group. **Unpin** returns a clip to its normal recency position. This order also applies to search results and type filters. Pins count toward the same 20-item limit and last only for this app session. If all 20 clips are pinned, new clips are skipped until you unpin or remove one.
 - **Pause** temporarily stops capturing. Resume starts with the next clipboard change; it does not import the clipboard's current contents.
 - **Float** switches the window's always-on-top behavior. It is on by default; the window can be dragged and resized.
 - **Transparency** adjusts the entire window immediately from 0% (fully opaque) to 70% transparent. Drag the slider below the editor, or focus it and use the arrow keys. **Reset** restores a fully opaque window. The tray menu also offers **Reset transparency**. This preference lasts for the current session and resets on the next launch.
@@ -74,7 +74,7 @@ The app honors supported clipboard exclusion markers supplied by source applicat
 
 When capacity or the payload budget is reached, the oldest unpinned clips are removed first. A clip that cannot fit without removing pinned items is skipped. A rejected edit leaves its previous saved contents intact. Actual process memory also includes the interface, decoded image previews, and temporary clipboard buffers, so the payload budget is not a process-memory ceiling.
 
-Duplicate payloads reuse the existing history entry and move it to the top. Text comparison is exact, including case and whitespace. Pinning does not make an item permanent, and clearing or exiting also removes pinned clips.
+Duplicate payloads reuse the existing history entry and move it to the top of its pinned or unpinned group. Text comparison is exact, including case and whitespace. Pinning does not make an item permanent, and clearing or exiting also removes pinned clips.
 
 ## Build and test
 
@@ -90,8 +90,8 @@ The build script locates the installed .NET Framework C# compiler and produces `
 If an earlier build is running, keep that session open and build to a separate folder:
 
 ```powershell
-.\build.ps1 -Test -OutputDirectory .\dist\v1.2
-.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.2\ClipNest.exe
+.\build.ps1 -Test -OutputDirectory .\dist\v1.2.1
+.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.2.1\ClipNest.exe
 ```
 
 For the window tests and optional isolated native clipboard tests:

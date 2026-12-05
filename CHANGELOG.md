@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 — 2026-12-05
+
+- Keep pinned history clips above unpinned clips, including when new or repeated clipboard items arrive.
+- Apply pin ordering to search results and type filters while preserving recency within each group.
+- Move clips immediately when pinning or unpinning while preserving selection and the text editor's caret.
+- Keep the existing 20-entry limit and oldest-unpinned eviction behavior.
+
 ## 1.2.0 — 2026-12-02
 
 - Add a persistent local library for frequently used text, with titles, full-text search, and one-click Copy buttons.

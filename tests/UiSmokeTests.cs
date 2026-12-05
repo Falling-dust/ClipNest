@@ -130,7 +130,7 @@ internal static class UiSmokeTests
                 Assert(Find<Button>("CopyButton").IsEnabled, "Copy did not re-enable after typing");
             });
 
-            Test("pin toggles without adding or removing clips", delegate
+            Test("pins move above recent clips and unpin restores recency without disturbing edits", delegate
             {
                 bool before = Selected().IsPinned;
                 Click("PinButton");
@@ -138,6 +138,24 @@ internal static class UiSmokeTests
                 Assert((string)Find<Button>("PinButton").Content == (Selected().IsPinned ? "Unpin" : "Pin"), "Pin action label incorrect");
                 Click("PinButton");
                 Assert(Selected().IsPinned == before, "Pin restore failed");
+
+                list.SelectedIndex = 3; Pump();
+                Guid olderId = Selected().Id;
+                string olderText = editor.Text;
+                editor.CaretIndex = 4;
+                Click("PinButton");
+                Assert(Selected().Id == olderId && list.SelectedIndex == 1, "Older pin did not move above newer unpinned clips");
+                Assert(((ClipRow)list.Items[0]).Entry.IsPinned && ((ClipRow)list.Items[1]).Entry.IsPinned
+                    && !((ClipRow)list.Items[2]).Entry.IsPinned && !((ClipRow)list.Items[3]).Entry.IsPinned, "Pinned grouping is incorrect");
+                Assert(editor.Text == olderText && editor.CaretIndex == 4 && list.Items.Count == 4, "Pinning disturbed the editor or history count");
+                Click("TextFilter");
+                Assert(list.Items.Count == 2 && ((ClipRow)list.Items[0]).Entry.IsPinned && Selected().Id == olderId, "Type filter lost pin order or selection");
+                search.Text = "Meeting notes"; Pump();
+                Assert(list.Items.Count == 1 && Selected().Id == olderId, "Search did not respect the pinned result");
+                search.Clear(); Click("AllFilter");
+                Click("PinButton");
+                Assert(Selected().Id == olderId && list.SelectedIndex == 3 && editor.CaretIndex == 4, "Unpin did not restore the original recency or caret");
+                list.SelectedIndex = 0; Pump();
             });
 
             Test("switching clips clears text undo from the previous clip", delegate
@@ -151,7 +169,7 @@ internal static class UiSmokeTests
                 Assert(editor.Text.StartsWith("Meeting notes"), "Undo restored another clip's text");
             });
 
-            Test("incoming clips preserve an active edit and caret", delegate
+            Test("new and repeated captures stay below pins and preserve active editing", delegate
             {
                 editor.Text = "Keep my current selection";
                 editor.CaretIndex = 7;
@@ -161,6 +179,10 @@ internal static class UiSmokeTests
                 Pump();
                 Assert(list.Items.Count == 5 && Selected().Id == id, "Incoming clip stole selection");
                 Assert(editor.Text == "Keep my current selection" && editor.CaretIndex == 7, "Incoming clip reset editor");
+                Assert(((ClipRow)list.Items[0]).Entry.IsPinned && ((ClipRow)list.Items[1]).Entry.Text == "Synthetic incoming clip", "New capture displaced the pinned clip");
+                capture.Invoke(window, new object[] { ClipEntry.FromText("Synthetic incoming clip") }); Pump();
+                Assert(list.Items.Count == 5 && ((ClipRow)list.Items[0]).Entry.IsPinned && ((ClipRow)list.Items[1]).Entry.Text == "Synthetic incoming clip", "Repeated capture escaped its unpinned group");
+                Assert(Selected().Id == id && editor.CaretIndex == 7, "Repeated capture disturbed the active edit");
             });
 
             Test("copy in demo mode does not create a clipboard bridge", delegate

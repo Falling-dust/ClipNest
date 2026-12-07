@@ -27,6 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\App.cs" /><Compile Include="src\HistoryStore.cs" />
+    <Compile Include="src\RunningInstance.cs" />
     <Compile Include="src\ClipboardBridge.cs" /><Compile Include="src\MainWindow.cs" />
     <Compile Include="src\SnippetStore.cs" /><Compile Include="src\SnippetLibraryView.cs" />
     <EmbeddedResource Include="src\SnippetLibrary.xaml"><LogicalName>ClipNest.SnippetLibrary.xaml</LogicalName></EmbeddedResource>

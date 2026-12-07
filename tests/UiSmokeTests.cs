@@ -44,6 +44,9 @@ internal static class UiSmokeTests
             Test("demo opens with four sample clips and editable selection", delegate
             {
                 Assert(window.IsVisible && list.Items.Count == 4, "Initial window or sample history missing");
+                string version = typeof(MainWindow).Assembly.GetName().Version.ToString(3);
+                Assert(window.Title == "ClipNest " + version + " — Preview" && Find<TextBlock>("VersionText").Text == "v" + version,
+                    "The running build version is not visible");
                 Assert(Find<TextBlock>("CountText").Text == "4 / 20", "Count label incorrect");
                 Assert(Selected().Kind == ClipKind.Text && Selected().IsPinned, "Initial sample selection missing");
                 Assert(!editor.IsReadOnly && editor.Text.Contains("next big idea"), "Text editor not initialized");
@@ -218,8 +221,11 @@ internal static class UiSmokeTests
                 window.Width = window.MinWidth;
                 window.Height = window.MinHeight;
                 Pump();
-                foreach (string name in new[] { "HideButton", "SearchBox", "ClipList", "CopyButton", "ClearButton", "Editor", "TransparencySlider", "ResetTransparencyButton", "SnippetsButton", "SaveToLibraryButton" })
+                foreach (string name in new[] { "VersionText", "FloatButton", "HideButton", "SearchBox", "ClipList", "CopyButton", "ClearButton", "Editor", "TransparencySlider", "ResetTransparencyButton", "SnippetsButton", "SaveToLibraryButton" })
                     AssertWithin(Find<FrameworkElement>(name), name);
+                Point versionRight = Find<TextBlock>("VersionText").TranslatePoint(new Point(Find<TextBlock>("VersionText").ActualWidth, 0), root);
+                Point controlsLeft = Find<Button>("FloatButton").TranslatePoint(new Point(0, 0), root);
+                Assert(versionRight.X + 5 <= controlsLeft.X, "Version label overlaps title bar controls");
                 Assert(list.ActualHeight >= 70, "History list collapsed at minimum size");
             });
 

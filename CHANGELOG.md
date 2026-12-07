@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2 — 2026-12-07
+
+- Identify the version already running when opening another executable, including when its window is hidden in the tray.
+- Show an explicit version-conflict notice instead of silently returning to an older build. Preserve the existing session until the user exits it.
+- Display the running version in the header, window title, tray tooltip, and Help.
+- Add regression tests that launch the actual old and new executables and exercise pinning through UI Automation.
+- Retain the pinned-first ordering from 1.2.1, the snippet library, transparency, and the 20-entry history limit.
+
 ## 1.2.1 — 2026-12-05
 
 - Keep pinned history clips above unpinned clips, including when new or repeated clipboard items arrive.

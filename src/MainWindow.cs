@@ -70,7 +70,7 @@ namespace ClipNest
         public MainWindow(bool demoMode, string snippetFilePath)
         {
             demo = demoMode;
-            Title = demo ? "ClipNest — Preview" : "ClipNest";
+            Title = "ClipNest " + App.VersionText + (demo ? " — Preview" : "");
             Width = 490; Height = 820; MinWidth = 440; MinHeight = 730;
             FontFamily = new FontFamily("Segoe UI"); FontSize = 12;
             WindowStyle = WindowStyle.None;
@@ -88,6 +88,7 @@ namespace ClipNest
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ClipNest.MainWindow.xaml"))
                 root = (FrameworkElement)XamlReader.Load(stream);
             Content = root;
+            Find<TextBlock>("VersionText").Text = "v" + App.VersionText;
             list = Find<ListBox>("ClipList");
             search = Find<TextBox>("SearchBox");
             editor = Find<TextBox>("Editor");
@@ -191,7 +192,7 @@ namespace ClipNest
                 bridge.Status += SetStatus;
                 bridge.ToggleRequested += ToggleWindow;
                 bridge.Start();
-                if (tray != null) tray.Text = "ClipNest · " + (bridge.HotkeyRegistered ? bridge.HotkeyText : "Click to open");
+                if (tray != null) tray.Text = "ClipNest " + App.VersionText + " · " + (bridge.HotkeyRegistered ? bridge.HotkeyText : "Click to open");
             }
             initialized = true;
             ShowDefaultStatus();
@@ -215,7 +216,7 @@ namespace ClipNest
             menu.Items.Add("Reset transparency", null, delegate { Find<Slider>("TransparencySlider").Value = 0; ShowWindow(); });
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("Exit and forget history", null, delegate { ExitApp(); });
-            tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "ClipNest · Ctrl+Alt+V", Visible = true, ContextMenuStrip = menu };
+            tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "ClipNest " + App.VersionText, Visible = true, ContextMenuStrip = menu };
             tray.MouseClick += delegate(object sender, Forms.MouseEventArgs e) { if (e.Button == Forms.MouseButtons.Left) ToggleWindow(); };
         }
 
@@ -425,7 +426,7 @@ namespace ClipNest
             Find<Button>("PauseButton").Content = paused ? "Resume" : "Pause";
             Find<Button>("PauseButton").ToolTip = paused ? "Resume capturing new copies" : "Pause clipboard capture";
             if (trayPause != null) { trayPause.Text = paused ? "Resume capture" : "Pause capture"; trayPause.Checked = paused; }
-            if (tray != null) tray.Text = paused ? "ClipNest · Capture paused" : "ClipNest · " + (bridge != null && bridge.HotkeyRegistered ? bridge.HotkeyText : "Click to open");
+            if (tray != null) tray.Text = "ClipNest " + App.VersionText + " · " + (paused ? "Capture paused" : bridge != null && bridge.HotkeyRegistered ? bridge.HotkeyText : "Click to open");
             statusTimer.Stop(); ShowDefaultStatus();
         }
 
@@ -504,7 +505,7 @@ namespace ClipNest
             menu.Items.Add(MenuAction("Help & shortcuts", delegate
             {
                 string shortcut = bridge != null && bridge.HotkeyRegistered ? bridge.HotkeyText : "Tray icon";
-                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it, then copy it back and paste with Ctrl+V.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip or snippet\nCtrl+Shift+S    Open snippet library\nCtrl+S    Save the snippet being edited\nCtrl+Shift+P    Pin / unpin a history clip\nEsc    Hide to tray\n\nPin keeps a history clip at the top and protects it from automatic eviction. Unpin restores its recency position. Pinned clips still count toward the 20-entry limit.\n\nSnippets are text you explicitly save for reuse. Choose New snippet or Save as snippet on a text clip. Snippet edits use Save; unsaved changes are checked when switching entries or exiting. Each snippet's Copy button copies it immediately.\n\nSaved snippets remain on this device in %LOCALAPPDATA%\\ClipNest\\snippets.json as plain text. Clipboard history stays in memory and clears on exit. Clearing history does not delete snippets.\n\nThe Transparency slider fades the window from 0% (solid) to 70% transparent. Reset restores a solid window. Closing hides to the tray and capture continues. Exit ends temporary history; the current Windows clipboard and saved snippets remain.\n\nClipNest 1.2.1", "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it, then copy it back and paste with Ctrl+V.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip or snippet\nCtrl+Shift+S    Open snippet library\nCtrl+S    Save the snippet being edited\nCtrl+Shift+P    Pin / unpin a history clip\nEsc    Hide to tray\n\nPin keeps a history clip at the top and protects it from automatic eviction. Unpin restores its recency position. Pinned clips still count toward the 20-entry limit.\n\nSnippets are text you explicitly save for reuse. Choose New snippet or Save as snippet on a text clip. Snippet edits use Save; unsaved changes are checked when switching entries or exiting. Each snippet's Copy button copies it immediately.\n\nSaved snippets remain on this device in %LOCALAPPDATA%\\ClipNest\\snippets.json as plain text. Clipboard history stays in memory and clears on exit. Clearing history does not delete snippets.\n\nThe Transparency slider fades the window from 0% (solid) to 70% transparent. Reset restores a solid window. Closing hides to the tray and capture continues. Exit ends temporary history; the current Windows clipboard and saved snippets remain.\n\nClipNest " + App.VersionText, "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add(MenuAction("Exit and forget history", ExitApp));
             menu.PlacementTarget = Find<Button>("MenuButton"); menu.IsOpen = true;

@@ -11,7 +11,9 @@ A portable Windows clipboard shelf with a temporary 20-clip history and a persis
 
 The application uses .NET Framework 4.8, which is included in current Windows 10/11 installations. No installer, account, or separate Python runtime is needed. You can move the executable to another folder and launch it there.
 
-To switch from an earlier running version, choose **Exit and forget history** from its tray menu, then open the new executable. Exiting ends that clipboard-history session; the current Windows clipboard remains available.
+The header, window title and tray tooltip show the running version. If another version is already running, opening this build brings that session forward and displays a version-conflict notice; the new version has not started yet. Opening the same version simply brings its existing window forward.
+
+To switch from an earlier running version, choose **Exit and forget history** from its tray menu or **More options**, then open the new executable. Exiting ends that clipboard-history session; saved snippets and the current Windows clipboard remain available. Closing with **X** only hides the window and does not switch versions. After updating, check that the header shows **v1.2.2**.
 
 ## Snippet library
 
@@ -90,8 +92,8 @@ The build script locates the installed .NET Framework C# compiler and produces `
 If an earlier build is running, keep that session open and build to a separate folder:
 
 ```powershell
-.\build.ps1 -Test -OutputDirectory .\dist\v1.2.1
-.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.2.1\ClipNest.exe
+.\build.ps1 -Test -OutputDirectory .\dist\v1.2.2
+.\tests\run-ui-tests.ps1 -ApplicationPath .\dist\v1.2.2\ClipNest.exe
 ```
 
 For the window tests and optional isolated native clipboard tests:
@@ -102,6 +104,14 @@ For the window tests and optional isolated native clipboard tests:
 ```
 
 The window suite uses sample clips and in-memory snippets, then checks production listener/tray startup with capture paused before processing events. It does not read or write real clipboard content or the user's snippet file. Snippet-storage tests use temporary files under `artifacts`. The native suite requires permission to create a private Windows window station; it stops before clipboard access if isolation is unavailable. See `VALIDATION.md` for the checks completed on this machine.
+
+The executable startup suite also covers the real entry point and single-instance behavior. Supply the newly built executable and an older ClipNest executable, and close any demo preview first:
+
+```powershell
+.\tests\run-startup-tests.ps1 -ApplicationPath .\dist\v1.2.2\ClipNest.exe -PreviousApplicationPath C:\path\to\older\ClipNest.exe
+```
+
+These checks launch only `--demo` child processes with sample history and in-memory snippets. They verify pinning through UI Automation, same-version reopening, visible and hidden older versions, unknown mutex owners, and starting the new version after the old one exits. Existing production sessions are left running.
 
 For a sample-data preview without reading or changing the real clipboard:
 

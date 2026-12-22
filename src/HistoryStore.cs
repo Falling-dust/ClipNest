@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace ClipNest
@@ -172,8 +173,19 @@ namespace ClipNest
         public const int Capacity = 20;
         public const long MaxTotalBytes = 64L * 1024 * 1024;
         private readonly List<ClipEntry> entries = new List<ClipEntry>();
+        // Keep recency and eviction independent of the order chosen in the window.
+        // Until the first move, pins follow recency just as ordinary clips do.
+        private List<Guid> customPinOrder;
 
         public IList<ClipEntry> Entries { get { return new List<ClipEntry>(entries).AsReadOnly(); } }
+        public IList<ClipEntry> DisplayEntries
+        {
+            get
+            {
+                return entries.OrderBy(entry => !entry.IsPinned ? Capacity :
+                    customPinOrder == null ? 0 : customPinOrder.IndexOf(entry.Id)).ToList().AsReadOnly();
+            }
+        }
         public long TotalBytes { get; private set; }
 
         public ClipEntry Add(ClipEntry entry)
@@ -229,7 +241,39 @@ namespace ClipNest
             int index = FindIndex(id);
             if (index < 0) return false;
             entries[index].IsPinned = !entries[index].IsPinned;
+            if (!entries[index].IsPinned) ForgetPin(id);
+            else if (customPinOrder != null) customPinOrder.Add(id);
             return true;
+        }
+
+        /// <summary>Move a pin into another visible pin's slot, leaving hidden pins in place.</summary>
+        public bool MovePinned(Guid sourceId, Guid destinationId, Predicate<ClipEntry> matches = null)
+        {
+            if (sourceId == destinationId) return false;
+            List<ClipEntry> pins = DisplayEntries.Where(entry => entry.IsPinned).ToList();
+            List<int> slots = new List<int>();
+            List<Guid> visible = new List<Guid>();
+            for (int i = 0; i < pins.Count; i++)
+            {
+                if (matches != null && !matches(pins[i])) continue;
+                slots.Add(i);
+                visible.Add(pins[i].Id);
+            }
+            int from = visible.IndexOf(sourceId);
+            int to = visible.IndexOf(destinationId);
+            if (from < 0 || to < 0) return false;
+            visible.RemoveAt(from);
+            visible.Insert(to, sourceId);
+            customPinOrder = pins.Select(pin => pin.Id).ToList();
+            for (int i = 0; i < slots.Count; i++) customPinOrder[slots[i]] = visible[i];
+            return true;
+        }
+
+        private void ForgetPin(Guid id)
+        {
+            if (customPinOrder == null) return;
+            customPinOrder.Remove(id);
+            if (customPinOrder.Count == 0) customPinOrder = null;
         }
 
         public bool Remove(Guid id)
@@ -237,6 +281,7 @@ namespace ClipNest
             int index = FindIndex(id);
             if (index < 0) return false;
             TotalBytes -= entries[index].PayloadBytes;
+            ForgetPin(id);
             entries.RemoveAt(index);
             return true;
         }
@@ -244,6 +289,7 @@ namespace ClipNest
         public void Clear()
         {
             entries.Clear();
+            customPinOrder = null;
             TotalBytes = 0;
         }
 

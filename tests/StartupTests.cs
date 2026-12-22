@@ -93,8 +93,7 @@ internal static class StartupTests
                         IntPtr dialog = WaitWindow(blocked, true);
                         string text = DialogText(dialog);
                         Assert(text.Contains("another version of ClipNest") && text.Contains("has not started"), "Unknown-version explanation missing.");
-                        Dismiss(dialog);
-                        Assert(blocked.WaitForExit(10000) && blocked.ExitCode == 2, "Unknown version conflict was not reported.");
+                        DismissConflict(blocked, dialog);
                     }
                     finally { owner.ReleaseMutex(); }
                 }
@@ -151,8 +150,7 @@ internal static class StartupTests
         string text = DialogText(dialog);
         Assert(text.Contains("ClipNest " + oldVersion) && text.Contains("ClipNest " + newVersion)
             && text.Contains("has not started") && text.Contains("temporary history"), "Conflict did not explain versions and session lifetime.");
-        Dismiss(dialog);
-        Assert(attempted.WaitForExit(10000) && attempted.ExitCode == 2, "Version conflict did not return exit code 2.");
+        DismissConflict(attempted, dialog);
         Assert(!previous.HasExited && IsWindowVisible(previousHandle), "Previous version's session was closed or left hidden.");
     }
 
@@ -166,7 +164,7 @@ internal static class StartupTests
             {
                 uint processId;
                 GetWindowThreadProcessId(handle, out processId);
-                if (processId != process.Id) return true;
+                if (processId != process.Id || !IsWindowVisible(handle)) return true;
                 string caption = Caption(handle);
                 StringBuilder name = new StringBuilder(256);
                 GetClassName(handle, name, name.Capacity);
@@ -233,8 +231,29 @@ internal static class StartupTests
         EnumChildWindows(handle, delegate(IntPtr child, IntPtr unused) { text.AppendLine(Caption(child)); return true; }, IntPtr.Zero);
         return text.ToString();
     }
-    private static void Dismiss(IntPtr dialog)
-    { PostMessage(dialog, 0x0111, new IntPtr(1), IntPtr.Zero); } // WM_COMMAND / IDOK, only for test-owned dialog
+    private static void DismissConflict(Process process, IntPtr dialog)
+    {
+        uint owner;
+        GetWindowThreadProcessId(dialog, out owner);
+        Assert(owner == process.Id && Caption(dialog) == "ClipNest version conflict", "Unexpected conflict dialog owner or title");
+        AutomationElement ok = AutomationElement.FromHandle(dialog).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+        Assert(ok != null, "Conflict dialog OK button is missing");
+        Console.WriteLine("Acknowledging demo conflict via " + ok.Current.Name + " / " + ok.Current.AutomationId);
+        Invoke(ok);
+        if (!process.WaitForExit(10000))
+        {
+            EnumWindows(delegate(IntPtr handle, IntPtr data)
+            {
+                uint pid;
+                GetWindowThreadProcessId(handle, out pid);
+                if (pid == process.Id) Console.WriteLine("Remaining demo window: " + Caption(handle) + " visible=" + IsWindowVisible(handle));
+                return true;
+            }, IntPtr.Zero);
+            throw new Exception("The demo did not exit after its conflict dialog was acknowledged.");
+        }
+        Assert(process.ExitCode == 2, "Expected conflict exit code 2, got " + process.ExitCode);
+    }
     private static void Wait(Func<bool> condition, string failure)
     {
         Stopwatch watch = Stopwatch.StartNew();
@@ -258,5 +277,4 @@ internal static class StartupTests
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr handle, StringBuilder text, int length);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr handle, StringBuilder text, int length);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
 }

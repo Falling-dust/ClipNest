@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Drag pinned history cards up or down. A green insertion line previews the drop, and holding near either edge scrolls through longer lists.
+- Use **Move pin up** or **Move pin down** from the context menu, or press `Alt+Up` or `Alt+Down` in the history list. Press `Esc` to cancel a drag.
+- Keep manual pin order across edits, repeated copies, searches and type filters for the session. New pins join the end of a manually arranged group.
+- Leave hidden pins in place when moving filtered results. Unpinned clips retain their copy order and the existing eviction rules.
+
 ## 1.2.2 — 2026-12-07
 
 - Identify the version already running when opening another executable, including when its window is hidden in the tray.

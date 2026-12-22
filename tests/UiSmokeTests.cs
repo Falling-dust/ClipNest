@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -159,6 +160,23 @@ internal static class UiSmokeTests
                 Click("PinButton");
                 Assert(Selected().Id == olderId && list.SelectedIndex == 3 && editor.CaretIndex == 4, "Unpin did not restore the original recency or caret");
                 list.SelectedIndex = 0; Pump();
+            });
+
+            Test("pin menu moves the selected clip and disables moves past either end", delegate
+            {
+                list.SelectedIndex = 3; Pump(); Click("PinButton");
+                Guid id = Selected().Id;
+                MethodInfo menuFactory = typeof(MainWindow).GetMethod("CreateClipMenu", BindingFlags.Instance | BindingFlags.NonPublic);
+                ContextMenu menu = (ContextMenu)menuFactory.Invoke(window, null);
+                MenuItem up = PinMenuItem(menu, "Move pin up");
+                Assert(up.IsEnabled && !PinMenuItem(menu, "Move pin down").IsEnabled, "Bottom pin offered a move past the end");
+                up.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+                Assert(list.SelectedIndex == 0 && Selected().Id == id, "Menu move lost selection");
+                menu = (ContextMenu)menuFactory.Invoke(window, null);
+                Assert(!PinMenuItem(menu, "Move pin up").IsEnabled, "First pin can move past the start");
+                PinMenuItem(menu, "Move pin down").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Pump();
+                Assert(list.SelectedIndex == 1 && Selected().Id == id, "Menu did not move pin down");
+                Click("PinButton"); list.SelectedIndex = 0; Pump();
             });
 
             Test("switching clips clears text undo from the previous clip", delegate
@@ -326,6 +344,8 @@ internal static class UiSmokeTests
                 window = null;
             });
 
+            TestPinDragging(screenshot);
+
             Test("production startup registers native listener and creates tray without importing clipboard", delegate
             {
                 window = new MainWindow(false, null);
@@ -356,6 +376,142 @@ internal static class UiSmokeTests
             if (window != null) window.ExitApp();
             if (application != null) application.Shutdown();
         }
+    }
+
+    private static MenuItem PinMenuItem(ContextMenu menu, string title)
+    {
+        foreach (object entry in menu.Items)
+        {
+            MenuItem item = entry as MenuItem;
+            if (item != null && (string)item.Header == title) return item;
+        }
+        throw new Exception("Missing context menu command " + title);
+    }
+
+    private static Point pointer;
+
+    // Hit-test real cards and route WPF mouse events without moving the desktop pointer.
+    private static void Pointer(RoutedEvent action, Point point)
+    {
+        pointer = point;
+        UIElement target = Mouse.Captured as UIElement ?? list.InputHitTest(point) as UIElement ?? list;
+        MouseEventArgs args = action == Mouse.PreviewMouseMoveEvent
+            ? new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+            : new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left);
+        args.RoutedEvent = action;
+        target.RaiseEvent(args);
+        Pump();
+    }
+
+    private static Point CardPoint(int index, double fraction)
+    {
+        ListBoxItem item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
+        return item.TranslatePoint(new Point(item.ActualWidth * fraction, 21), list);
+    }
+
+    private static Guid RowId(int index) { return ((ClipRow)list.Items[index]).Entry.Id; }
+
+    private static void TestPinDragging(string screenshot)
+    {
+        window = new MainWindow(true) { Left = 60, Top = 40 };
+        window.Show(); window.Activate(); Pump();
+        root = (FrameworkElement)window.Content;
+        list = Find<ListBox>("ClipList");
+        editor = Find<TextBox>("Editor");
+        search = Find<TextBox>("SearchBox");
+        Border marker = Find<Border>("PinDropIndicator");
+        object gesture = typeof(MainWindow).GetField("pinDrag", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+        gesture.GetType().GetProperty("PointerPosition", BindingFlags.Instance | BindingFlags.NonPublic)
+            .SetValue(gesture, new Func<Point>(delegate { return pointer; }), null);
+        ScrollViewer scroll = VisualChild<ScrollViewer>(list);
+        Guid first = RowId(0), last = RowId(3);
+        list.SelectedIndex = 3; Pump(); Click("PinButton");
+        scroll.ScrollToTop(); Pump();
+        editor.CaretIndex = 4;
+        Test("mouse drag moves a pinned card up with a visible insertion line and keeps the caret", delegate
+        {
+            Assert(((ClipRow)list.Items[0]).CanReorder && ((ClipRow)list.Items[1]).CanReorder &&
+                !((ClipRow)list.Items[2]).CanReorder, "Grip availability does not match pinned rows");
+            Capture(Path.Combine(Path.GetDirectoryName(screenshot), "ClipNest-pins.png"));
+            Point from = CardPoint(1, 0.96), to = CardPoint(0, 0.96);
+            Pointer(Mouse.PreviewMouseDownEvent, from);
+            Assert(list.IsMouseCaptureWithin, "Pinned card press did not start tracking");
+            Pointer(Mouse.PreviewMouseMoveEvent, to);
+            Assert(marker.IsVisible && RowId(0) == first, "Insertion preview missing or order changed too soon");
+            Capture(Path.Combine(Path.GetDirectoryName(screenshot), "ClipNest-drag.png"));
+            Pointer(Mouse.PreviewMouseUpEvent, to);
+            Assert(RowId(0) == last && RowId(1) == first && Selected().Id == last, "Upward drop failed");
+            Assert(!list.IsMouseCaptureWithin && !marker.IsVisible && editor.CaretIndex == 4, "Drop left drag state or lost the caret");
+        });
+        Test("a drag down changes only the pins and survives filtering, edits and new captures", delegate
+        {
+            Point from = CardPoint(0, 0.40), to = CardPoint(1, 0.40);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, to); Pointer(Mouse.PreviewMouseUpEvent, to);
+            Assert(RowId(0) == first && RowId(1) == last && Selected().Id == last, "Downward drop failed");
+            editor.Text = "Updated bottom pin"; Pump();
+            search.Text = "updated bottom"; Pump();
+            Assert(list.Items.Count == 1 && !((ClipRow)list.Items[0]).CanReorder, "A lone pin offered a drag grip");
+            search.Clear(); Click("TextFilter"); Click("AllFilter");
+            MethodInfo capture = typeof(MainWindow).GetMethod("OnCaptured", BindingFlags.Instance | BindingFlags.NonPublic);
+            capture.Invoke(window, new object[] { ClipEntry.FromText("Incoming during test") });
+            capture.Invoke(window, new object[] { ClipEntry.FromText("Updated bottom pin") });
+            Pump();
+            Assert(RowId(0) == first && RowId(1) == last && Selected().Id == last && list.Items.Count == 5,
+                "Refresh or repeated capture overrode manual pin order");
+        });
+        Test("small movements, Escape, unpinned targets and dropping outside the list cancel safely", delegate
+        {
+            scroll.ScrollToTop(); Pump();
+            Point from = CardPoint(0, 0.20);
+            Point jitter = new Point(from.X, from.Y + 1);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, jitter); Pointer(Mouse.PreviewMouseUpEvent, jitter);
+            Assert(!marker.IsVisible && RowId(0) == first, "A click reordered pins");
+            from = CardPoint(1, 0.72);
+            Point to = CardPoint(0, 0.72);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, to);
+            Assert(marker.IsVisible, "No drag to cancel");
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), Environment.TickCount, Key.Escape)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Pointer(Mouse.PreviewMouseUpEvent, to);
+            Assert(window.IsVisible && !list.IsMouseCaptureWithin && !marker.IsVisible && RowId(0) == first, "Escape did not cancel cleanly");
+            from = CardPoint(0, 0.30); to = CardPoint(2, 0.30);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, to); Pointer(Mouse.PreviewMouseUpEvent, to);
+            Assert(RowId(0) == first && RowId(1) == last, "Drop on an unpinned clip changed the list");
+            from = CardPoint(1, 0.50); to = new Point(-8, 15);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, CardPoint(0, 0.50));
+            Assert(marker.IsVisible && list.IsMouseCaptureWithin, "Outside drop scenario did not start dragging");
+            Pointer(Mouse.PreviewMouseMoveEvent, to);
+            Assert(!marker.IsVisible, "The insertion line remained visible outside the list");
+            Pointer(Mouse.PreviewMouseUpEvent, to);
+            Assert(RowId(0) == first && RowId(1) == last, "Dropping outside moved a pin");
+            Assert(!list.IsMouseCaptureWithin && !marker.IsVisible, "Outside drop left drag state");
+        });
+        Test("dragging near either edge scrolls through a full list of pins", delegate
+        {
+            MethodInfo capture = typeof(MainWindow).GetMethod("OnCaptured", BindingFlags.Instance | BindingFlags.NonPublic);
+            for (int i = 0; i < 15; i++) capture.Invoke(window, new object[] { ClipEntry.FromText("Scroll test " + i) });
+            for (int i = 2; i < 20; i++) { list.SelectedIndex = i; Pump(); Click("PinButton"); }
+            scroll.ScrollToTop(); Pump();
+            Point from = CardPoint(0, 0.55), edge = new Point(90, list.ActualHeight - 8);
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, edge);
+            DateTime limit = DateTime.UtcNow.AddSeconds(3);
+            while (scroll.VerticalOffset < 120 && DateTime.UtcNow < limit) { Pump(); System.Threading.Thread.Sleep(15); }
+            Assert(scroll.VerticalOffset >= 120, "Holding a drag at the bottom did not scroll");
+            Pointer(Mouse.PreviewMouseUpEvent, edge);
+            Assert(list.SelectedIndex >= 3 && Selected().Id == first && list.Items.Count == 20 && !marker.IsVisible,
+                "Drop after scrolling did not reach a later slot");
+            scroll.ScrollToBottom(); Pump();
+            Guid bottom = RowId(19);
+            from = CardPoint(19, 0.60); edge = new Point(90, 8);
+            double initialOffset = scroll.VerticalOffset;
+            Pointer(Mouse.PreviewMouseDownEvent, from); Pointer(Mouse.PreviewMouseMoveEvent, edge);
+            limit = DateTime.UtcNow.AddSeconds(3);
+            while (initialOffset - scroll.VerticalOffset < 120 && DateTime.UtcNow < limit) { Pump(); System.Threading.Thread.Sleep(15); }
+            Assert(initialOffset - scroll.VerticalOffset >= 120, "Holding a drag at the top did not scroll");
+            Pointer(Mouse.PreviewMouseUpEvent, edge);
+            Assert(list.SelectedIndex <= 16 && Selected().Id == bottom && !marker.IsVisible, "Upward scroll drop lost its source");
+        });
+        window.ExitApp(); Pump(); window = null;
     }
 
     private static T Find<T>(string name) where T : FrameworkElement

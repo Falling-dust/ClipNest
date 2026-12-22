@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ClipNest;
 
 internal static class HistoryStoreTests
@@ -12,6 +13,9 @@ internal static class HistoryStoreTests
         {
             Test("newest first, strict cap, oldest eviction", Capacity);
             Test("pinned entries survive eviction", PinEviction);
+            Test("manual moves keep copy recency independent of pinned order", MovePins);
+            Test("filtered moves leave hidden pins in their slots and reject invalid targets", FilteredPins);
+            Test("pin order survives edits, deletion and eviction and resets on clear", PinLifecycle);
             Test("all pinned rejects safely; duplicate still works", AllPinned);
             Test("exact deduplication and immutable payloads", DuplicatesAndOwnership);
             Test("edit preserves identity, pin, time, and position", Edit);
@@ -70,6 +74,70 @@ internal static class HistoryStoreTests
         Assert(store.Entries.Count == 20 && store.Entries[19].Id == pinned.Id, "Pin lost on eviction");
         Assert(store.Entries[18].Text == "item 11", "Wrong unpinned eviction");
         Assert(!store.TogglePin(Guid.NewGuid()), "Unknown pin should fail");
+    }
+
+    private static void MovePins()
+    {
+        HistoryStore store = new HistoryStore();
+        ClipEntry a = store.Add(ClipEntry.FromText("a"));
+        ClipEntry b = store.Add(ClipEntry.FromText("b"));
+        ClipEntry c = store.Add(ClipEntry.FromText("c"));
+        foreach (ClipEntry pin in new[] { a, b, c }) store.TogglePin(pin.Id);
+        store.Add(ClipEntry.FromText("b"));
+        Assert(store.DisplayEntries.SequenceEqual(new[] { b, c, a }), "Default pin recency changed");
+        long bytes = store.TotalBytes;
+        Assert(store.MovePinned(a.Id, b.Id) && store.DisplayEntries.SequenceEqual(new[] { a, b, c }), "Move to first failed");
+        Assert(store.MovePinned(b.Id, c.Id) && store.DisplayEntries.SequenceEqual(new[] { a, c, b }), "Move down failed");
+        Assert(store.TotalBytes == bytes && store.Entries.SequenceEqual(new[] { b, c, a }), "Move changed payload or recency");
+        ClipEntry incoming = store.Add(ClipEntry.FromText("new"));
+        store.Add(ClipEntry.FromText("c"));
+        Assert(store.DisplayEntries.SequenceEqual(new[] { a, c, b, incoming }), "A new or repeated capture moved a pin");
+        store.TogglePin(incoming.Id);
+        Assert(store.DisplayEntries.Last() == incoming, "New pin displaced a manually ordered pin");
+        store.TogglePin(incoming.Id);
+        store.TogglePin(c.Id);
+        Assert(store.DisplayEntries.SequenceEqual(new[] { a, b, c, incoming }), "Unpin did not restore actual recency");
+    }
+
+    private static void FilteredPins()
+    {
+        HistoryStore store = new HistoryStore();
+        ClipEntry a = store.Add(ClipEntry.FromText("a"));
+        ClipEntry file = store.Add(ClipEntry.FromFiles(new[] { @"C:\notes.txt" }));
+        ClipEntry b = store.Add(ClipEntry.FromText("b"));
+        ClipEntry unpinned = store.Add(ClipEntry.FromText("other"));
+        foreach (ClipEntry pin in new[] { a, b, file }) store.TogglePin(pin.Id);
+        Predicate<ClipEntry> text = entry => entry.Kind == ClipKind.Text;
+        Assert(!store.MovePinned(a.Id, file.Id, text) && !store.MovePinned(file.Id, b.Id, text)
+            && !store.MovePinned(unpinned.Id, b.Id) && !store.MovePinned(b.Id, unpinned.Id)
+            && !store.MovePinned(a.Id, Guid.NewGuid()) && !store.MovePinned(a.Id, a.Id), "Invalid move accepted");
+        Assert(store.DisplayEntries.SequenceEqual(new[] { b, file, a, unpinned }), "Rejected move changed the list");
+        Assert(store.MovePinned(a.Id, b.Id, text), "Filtered move rejected");
+        Assert(store.DisplayEntries.SequenceEqual(new[] { a, file, b, unpinned }), "Filtered move displaced a hidden pin");
+    }
+
+    private static void PinLifecycle()
+    {
+        HistoryStore store = new HistoryStore();
+        ClipEntry a = store.Add(ClipEntry.FromText("a"));
+        ClipEntry b = store.Add(ClipEntry.FromText("b"));
+        ClipEntry c = store.Add(ClipEntry.FromText("c"));
+        foreach (ClipEntry pin in new[] { a, b, c }) store.TogglePin(pin.Id);
+        store.MovePinned(a.Id, c.Id);
+        ClipEntry edited = store.EditText(a.Id, "edited");
+        store.Remove(c.Id);
+        for (int i = 0; i < 30; i++) store.Add(ClipEntry.FromText("copy " + i));
+        Assert(store.DisplayEntries.Count == 20 && store.DisplayEntries[0] == edited && store.DisplayEntries[1] == b
+            && store.DisplayEntries.Last().Text == "copy 12", "Edits or capacity changed pin order or eviction");
+        store.TogglePin(a.Id);
+        store.Add(ClipEntry.FromText("next"));
+        Assert(!store.Entries.Contains(edited), "Oldest unpinned clip should expire first");
+        store.Clear();
+        ClipEntry first = store.Add(ClipEntry.FromText("first"));
+        ClipEntry second = store.Add(ClipEntry.FromText("second"));
+        store.TogglePin(first.Id);
+        store.TogglePin(second.Id);
+        Assert(store.DisplayEntries.SequenceEqual(new[] { second, first }), "Clear did not reset manual pin order");
     }
 
     private static void AllPinned()

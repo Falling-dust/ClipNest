@@ -20,8 +20,9 @@ namespace ClipNest
     public sealed class ClipRow : INotifyPropertyChanged
     {
         private ClipEntry entry;
-        public ClipRow(ClipEntry value) { entry = value; }
+        public ClipRow(ClipEntry value, bool multiplePins = false) { entry = value; CanReorder = value.IsPinned && multiplePins; }
         public ClipEntry Entry { get { return entry; } }
+        public bool CanReorder { get; private set; }
         public string Preview { get { return entry.Preview; } }
         public string Detail { get { return entry.Detail; } }
         public string Label { get { return entry.Kind + "  ·  " + entry.CapturedAt.ToString("HH:mm"); } }
@@ -43,6 +44,7 @@ namespace ClipNest
         private readonly bool demo;
         private readonly FrameworkElement root;
         private readonly ListBox list;
+        private readonly PinnedClipDrag pinDrag;
         private readonly TextBox search;
         private readonly TextBox editor;
         private readonly Image image;
@@ -90,6 +92,8 @@ namespace ClipNest
             Content = root;
             Find<TextBlock>("VersionText").Text = "v" + App.VersionText;
             list = Find<ListBox>("ClipList");
+            pinDrag = new PinnedClipDrag(list, Find<Border>("PinDropIndicator"), MovePin);
+            Deactivated += delegate { pinDrag.Cancel(); };
             search = Find<TextBox>("SearchBox");
             editor = Find<TextBox>("Editor");
             image = Find<Image>("ImagePreview");
@@ -254,9 +258,10 @@ namespace ClipNest
 
         private void RefreshList(Guid? preferred)
         {
-            // Stable grouping keeps capture recency within each group. The store retains
-            // chronological order so pinning never changes which unpinned clip expires first.
-            List<ClipRow> rows = store.Entries.Where(Matches).OrderByDescending(entry => entry.IsPinned).Select(entry => new ClipRow(entry)).ToList();
+            pinDrag.Cancel();
+            List<ClipEntry> visible = store.DisplayEntries.Where(Matches).ToList();
+            bool multiplePins = visible.Count > 1 && visible[1].IsPinned;
+            List<ClipRow> rows = visible.Select(entry => new ClipRow(entry, multiplePins)).ToList();
             refreshing = true;
             list.ItemsSource = rows;
             ClipRow selection = preferred.HasValue ? rows.FirstOrDefault(r => r.Entry.Id == preferred.Value) : null;
@@ -401,7 +406,31 @@ namespace ClipNest
             bool pinned = selected.IsPinned;
             RefreshList(selected.Id);
             if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
-            SetStatus(pinned ? "Pinned to the top for this session." : "Unpinned. Returned to recent history.");
+            SetStatus(pinned ? "Pinned. Drag pinned clips to reorder." : "Unpinned. Returned to recent history.");
+        }
+
+        private void MovePin(Guid sourceId, Guid destinationId)
+        {
+            if (!store.MovePinned(sourceId, destinationId, Matches)) return;
+            RefreshList(sourceId);
+            list.ScrollIntoView(list.SelectedItem);
+            list.UpdateLayout();
+            ListBoxItem moved = list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) as ListBoxItem;
+            if (moved != null) moved.Focus();
+            SetStatus("Pin moved to position " + (list.SelectedIndex + 1) + ".");
+        }
+
+        private bool CanMovePin(int direction)
+        {
+            int target = list.SelectedIndex + direction;
+            return selected != null && selected.IsPinned && target >= 0 && target < list.Items.Count
+                && ((ClipRow)list.Items[target]).Entry.IsPinned;
+        }
+
+        private void MoveSelectedPin(int direction)
+        {
+            if (CanMovePin(direction))
+                MovePin(selected.Id, ((ClipRow)list.Items[list.SelectedIndex + direction]).Entry.Id);
         }
 
         private void DeleteSelected()
@@ -485,6 +514,14 @@ namespace ClipNest
             if (selected != null && selected.Kind == ClipKind.Text) menu.Items.Add(MenuAction("Save as snippet", SaveHistoryToLibrary));
             if (selected != null && selected.Kind == ClipKind.Files) menu.Items.Add(MenuAction("Copy file paths as text", delegate { CopySelected(true); }));
             menu.Items.Add(MenuAction(selected != null && selected.IsPinned ? "Unpin" : "Pin to top for this session", PinSelected));
+            if (selected != null && selected.IsPinned)
+            {
+                MenuItem up = MenuAction("Move pin up", delegate { MoveSelectedPin(-1); });
+                MenuItem down = MenuAction("Move pin down", delegate { MoveSelectedPin(1); });
+                up.IsEnabled = CanMovePin(-1); up.InputGestureText = "Alt+Up";
+                down.IsEnabled = CanMovePin(1); down.InputGestureText = "Alt+Down";
+                menu.Items.Add(up); menu.Items.Add(down);
+            }
             menu.Items.Add(MenuAction("Delete clip", DeleteSelected));
             return menu;
         }
@@ -505,7 +542,7 @@ namespace ClipNest
             menu.Items.Add(MenuAction("Help & shortcuts", delegate
             {
                 string shortcut = bridge != null && bridge.HotkeyRegistered ? bridge.HotkeyText : "Tray icon";
-                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it, then copy it back and paste with Ctrl+V.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip or snippet\nCtrl+Shift+S    Open snippet library\nCtrl+S    Save the snippet being edited\nCtrl+Shift+P    Pin / unpin a history clip\nEsc    Hide to tray\n\nPin keeps a history clip at the top and protects it from automatic eviction. Unpin restores its recency position. Pinned clips still count toward the 20-entry limit.\n\nSnippets are text you explicitly save for reuse. Choose New snippet or Save as snippet on a text clip. Snippet edits use Save; unsaved changes are checked when switching entries or exiting. Each snippet's Copy button copies it immediately.\n\nSaved snippets remain on this device in %LOCALAPPDATA%\\ClipNest\\snippets.json as plain text. Clipboard history stays in memory and clears on exit. Clearing history does not delete snippets.\n\nThe Transparency slider fades the window from 0% (solid) to 70% transparent. Reset restores a solid window. Closing hides to the tray and capture continues. Exit ends temporary history; the current Windows clipboard and saved snippets remain.\n\nClipNest " + App.VersionText, "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Copy in any app to capture a new clip. Select a clip to edit or preview it, then copy it back and paste with Ctrl+V.\n\n" + shortcut + "    Show / hide ClipNest\nCtrl+F    Search\nCtrl+Enter    Copy selected clip or snippet\nCtrl+Shift+S    Open snippet library\nCtrl+S    Save the snippet being edited\nCtrl+Shift+P    Pin / unpin a history clip\nAlt+Up / Down    Move the selected pin in the list\nEsc    Cancel a drag or hide to tray\n\nPin keeps a history clip at the top and protects it from automatic eviction. Drag a pinned card up or down to change its position. New pins then join the end of the pinned group. Unpin restores the clip’s recency position. All clips count toward the 20-entry limit.\n\nSnippets are text you explicitly save for reuse. Choose New snippet or Save as snippet on a text clip. Snippet edits use Save; unsaved changes are checked when switching entries or exiting. Each snippet's Copy button copies it immediately.\n\nSaved snippets remain on this device in %LOCALAPPDATA%\\ClipNest\\snippets.json as plain text. Clipboard history stays in memory and clears on exit. Clearing history does not delete snippets.\n\nThe Transparency slider fades the window from 0% (solid) to 70% transparent. Reset restores a solid window. Closing hides to the tray and capture continues. Exit ends temporary history; the current Windows clipboard and saved snippets remain.\n\nClipNest " + App.VersionText, "About ClipNest", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add(MenuAction("Exit and forget history", ExitApp));
             menu.PlacementTarget = Find<Button>("MenuButton"); menu.IsOpen = true;
@@ -514,7 +551,10 @@ namespace ClipNest
         private void HandleKeys(object sender, KeyEventArgs e)
         {
             ModifierKeys modifiers = Keyboard.Modifiers;
-            if (e.Key == Key.Escape) { Hide(); e.Handled = true; }
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (e.Key == Key.Escape) { if (!pinDrag.Cancel()) Hide(); e.Handled = true; }
+            else if (modifiers == ModifierKeys.Alt && list.IsKeyboardFocusWithin && (key == Key.Up || key == Key.Down))
+            { MoveSelectedPin(key == Key.Up ? -1 : 1); e.Handled = true; }
             else if (modifiers == ModifierKeys.Control && e.Key == Key.F) { search.Focus(); search.SelectAll(); e.Handled = true; }
             else if (modifiers == ModifierKeys.Control && e.Key == Key.Enter) { if (snippetMode) snippets.CopyCurrent(); else CopySelected(false); e.Handled = true; }
             else if (modifiers == ModifierKeys.Control && e.Key == Key.S && snippetMode) { snippets.SaveCurrent(); e.Handled = true; }
@@ -527,6 +567,7 @@ namespace ClipNest
 
         private void Cleanup()
         {
+            pinDrag.Cancel();
             statusTimer.Stop();
             if (bridge != null) bridge.Dispose();
             if (source != null && !source.IsDisposed) source.RemoveHook(WindowMessages);

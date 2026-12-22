@@ -2,6 +2,7 @@
   <Border.Resources>
     <SolidColorBrush x:Key="Ink" Color="#182F38" />
     <SolidColorBrush x:Key="Muted" Color="#637680" />
+    <BooleanToVisibilityConverter x:Key="VisibleIfTrue" />
     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Ink}" /></Style>
     <Style TargetType="Button">
       <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#4C626D" />
@@ -32,7 +33,18 @@
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="39" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Border Width="29" Height="29" Background="{Binding BadgeBrush}" CornerRadius="7" VerticalAlignment="Top"><TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{Binding IconBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" /></Border>
         <Grid Grid.Column="1"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-          <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding PinLabel}" Foreground="#137665" FontSize="10" FontWeight="SemiBold" /><TextBlock Text="{Binding Label}" Foreground="#667983" FontSize="11" /></DockPanel>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <TextBlock Text="{Binding PinLabel}" VerticalAlignment="Center" Foreground="#137665" FontSize="10" FontWeight="SemiBold" />
+              <Border x:Name="PinGrip" Visibility="{Binding CanReorder, Converter={StaticResource VisibleIfTrue}}" Cursor="SizeNS" Background="Transparent" Padding="8,3,3,3" Margin="0,-3,-3,-3" ToolTip="Drag this card up or down to reorder pins (Alt+Up or Alt+Down)">
+                <UniformGrid Rows="3" Columns="2" Width="10" Height="15">
+                  <UniformGrid.Resources><Style TargetType="Ellipse"><Setter Property="Width" Value="3" /><Setter Property="Height" Value="3" /><Setter Property="Fill" Value="#28806F" /></Style></UniformGrid.Resources>
+                  <Ellipse /><Ellipse /><Ellipse /><Ellipse /><Ellipse /><Ellipse />
+                </UniformGrid>
+              </Border>
+            </StackPanel>
+            <TextBlock Text="{Binding Label}" Foreground="#667983" FontSize="11" />
+          </DockPanel>
           <TextBlock Grid.Row="1" Text="{Binding Preview}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40" FontSize="13" LineHeight="19" Margin="0,5,0,5" />
           <TextBlock Grid.Row="2" Text="{Binding Detail}" Foreground="#7A8C95" FontSize="10" />
         </Grid>
@@ -69,7 +81,8 @@
       <Button x:Name="SnippetsButton" Content="Snippets" Padding="11,5" Margin="6,0,0,0" ToolTip="Open your saved snippet library (Ctrl+Shift+S)" />
     </StackPanel>
     <Grid x:Name="HistoryListPanel" Grid.Row="4" Margin="20,0,20,9">
-      <ListBox x:Name="ClipList" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource ClipTemplate}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingStackPanel.IsVirtualizing="True" AutomationProperties.Name="Clipboard history entries" />
+      <ListBox x:Name="ClipList" Background="Transparent" BorderThickness="0" Padding="0" ItemTemplate="{StaticResource ClipTemplate}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False" VirtualizingStackPanel.IsVirtualizing="False" AutomationProperties.Name="Clipboard history entries" AutomationProperties.HelpText="Drag a pinned clip or press Alt+Up or Alt+Down to change its position." />
+      <Border x:Name="PinDropIndicator" Background="#08735F" Height="3" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
       <StackPanel x:Name="EmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="8">
         <Border Width="52" Height="52" Background="#E1EDE8" CornerRadius="15" HorizontalAlignment="Center"><TextBlock Text="&#xE77F;" FontFamily="Segoe MDL2 Assets" FontSize="23" Foreground="#3E8A76" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
         <TextBlock x:Name="EmptyTitle" Text="Ready for your next idea" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,7" />
